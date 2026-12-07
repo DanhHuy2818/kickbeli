@@ -1,35 +1,228 @@
+
+--==================================================
+-- BELIKICK MONITOR V3
+--==================================================
+
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 
 -- CONFIG
-local belikick = 150000 -- Mốc 10 triệu Beli
+local Config = {
+    BeliKick = 150000,
+    Enabled = true,
+    UpdateInterval = 1
+}
+
+-- CLEAN OLD UI
+local playerGui = player:WaitForChild("PlayerGui")
+local old = playerGui:FindFirstChild("BeliKickSystem")
+
+if old then
+    old:Destroy()
+end
+
+--==================================================
+-- UI
+--==================================================
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "BeliKickSystem"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(270, 155)
+frame.Position = UDim2.new(0, 25, 0.35, 0)
+frame.BackgroundColor3 = Color3.fromRGB(25, 27, 35)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+
+Instance.new("UICorner", frame).CornerRadius =
+    UDim.new(0, 10)
+
+local function Label(name, text, pos, size, color)
+    local obj = Instance.new("TextLabel")
+    obj.Name = name
+    obj.Text = text
+    obj.Position = pos
+    obj.Size = size
+    obj.BackgroundTransparency = 1
+    obj.TextColor3 = color
+    obj.Font = Enum.Font.GothamBold
+    obj.TextSize = 14
+    obj.Parent = frame
+    return obj
+end
+
+Label(
+    "Title",
+    "BELIKICK MONITOR",
+    UDim2.fromOffset(10, 8),
+    UDim2.new(1, -20, 0, 25),
+    Color3.fromRGB(255, 195, 65)
+)
+
+local beliLabel = Label(
+    "CurrentBeli",
+    "Beli: Loading...",
+    UDim2.fromOffset(10, 40),
+    UDim2.new(1, -20, 0, 22),
+    Color3.new(1, 1, 1)
+)
+
+local targetLabel = Label(
+    "TargetBeli",
+    "Target: " .. Config.BeliKick,
+    UDim2.fromOffset(10, 65),
+    UDim2.new(1, -20, 0, 22),
+    Color3.fromRGB(180, 190, 210)
+)
+
+-- PROGRESS BAR
+local barBackground = Instance.new("Frame")
+barBackground.Position = UDim2.fromOffset(12, 96)
+barBackground.Size = UDim2.new(1, -24, 0, 10)
+barBackground.BackgroundColor3 = Color3.fromRGB(55, 58, 70)
+barBackground.BorderSizePixel = 0
+barBackground.Parent = frame
+
+Instance.new("UICorner", barBackground).CornerRadius =
+    UDim.new(0, 5)
+
+local bar = Instance.new("Frame")
+bar.Size = UDim2.fromScale(0, 1)
+bar.BackgroundColor3 = Color3.fromRGB(65, 210, 125)
+bar.BorderSizePixel = 0
+bar.Parent = barBackground
+
+Instance.new("UICorner", bar).CornerRadius =
+    UDim.new(0, 5)
+
+local statusLabel = Label(
+    "Status",
+    "Initializing...",
+    UDim2.fromOffset(12, 112),
+    UDim2.new(1, -100, 0, 25),
+    Color3.fromRGB(65, 210, 125)
+)
+
+-- TOGGLE
+local toggle = Instance.new("TextButton")
+toggle.Position = UDim2.new(1, -82, 1, -35)
+toggle.Size = UDim2.fromOffset(70, 25)
+toggle.BackgroundColor3 = Color3.fromRGB(45, 160, 95)
+toggle.TextColor3 = Color3.new(1, 1, 1)
+toggle.TextSize = 12
+toggle.Font = Enum.Font.GothamBold
+toggle.Text = "ON"
+toggle.Parent = frame
+
+Instance.new("UICorner", toggle).CornerRadius =
+    UDim.new(0, 6)
+
+toggle.MouseButton1Click:Connect(function()
+    Config.Enabled = not Config.Enabled
+
+    toggle.Text = Config.Enabled and "ON" or "OFF"
+
+    toggle.BackgroundColor3 = Config.Enabled
+        and Color3.fromRGB(45, 160, 95)
+        or Color3.fromRGB(170, 65, 65)
+end)
+
+--==================================================
+-- GET BELI
+--==================================================
 
 local function getBeli()
     local success, result = pcall(function()
-        local text = player.PlayerGui
-            .HUDRoot.Root.HUD.CoreSafeArea
-            .LeftColumn.Currency.Content.Beli.Text
 
-        return tonumber((text:gsub(",", "")))
+        local beliLabel = playerGui
+            :WaitForChild("HUDRoot")
+            :WaitForChild("Root")
+            :WaitForChild("HUD")
+            :WaitForChild("CoreSafeArea")
+            :WaitForChild("LeftColumn")
+            :WaitForChild("Currency")
+            :WaitForChild("Content")
+            :WaitForChild("Beli")
+            :WaitForChild("Text")
+
+        local raw = beliLabel.Text
+        local number = raw:gsub(",", ""):match("%d+")
+
+        assert(number, "Invalid Beli text: " .. raw)
+
+        return tonumber(number)
     end)
 
     if success then
         return result
     end
 
-    return nil
+    return nil, tostring(result)
 end
 
-while task.wait(1) do
-    local beli = getBeli()
+--==================================================
+-- MAIN LOOP
+--==================================================
 
-    if beli then
-        print("[BeliKick] Current:", beli)
+while gui.Parent do
+    task.wait(Config.UpdateInterval)
 
-        if beli >= belikick then
-            print("[BeliKick] Target reached! Kicking...")
-            player:Kick("Beli target reached: " .. belikick)
-            break
+    if Config.Enabled then
+
+        local beli, err = getBeli()
+
+        if beli then
+
+            local target = Config.BeliKick
+            local progress = math.clamp(beli / target, 0, 1)
+
+            beliLabel.Text =
+                "Beli: " .. string.format("%d", beli)
+
+            targetLabel.Text =
+                "Target: " .. string.format("%d", target)
+
+            bar.Size = UDim2.fromScale(progress, 1)
+
+            if beli >= target then
+
+                statusLabel.Text = "TARGET REACHED!"
+                statusLabel.TextColor3 =
+                    Color3.fromRGB(255, 75, 75)
+
+                task.wait(0.5)
+
+                player:Kick("Beli target reached!")
+                break
+
+            else
+
+                statusLabel.Text =
+                    string.format("Progress: %.1f%%", progress * 100)
+
+                statusLabel.TextColor3 =
+                    Color3.fromRGB(65, 210, 125)
+            end
+
+        else
+
+            beliLabel.Text = "Beli: Reading..."
+            statusLabel.Text = "HUD Error - Check F9"
+            statusLabel.TextColor3 =
+                Color3.fromRGB(255, 75, 75)
+
+            warn("[BeliKick] " .. tostring(err))
         end
+
+    else
+
+        statusLabel.Text = "BeliKick: Disabled"
+        statusLabel.TextColor3 =
+            Color3.fromRGB(255, 180, 70)
     end
 end
