@@ -1,0 +1,35 @@
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+-- CONFIG
+local belikick = 150000 -- Mốc 10 triệu Beli
+
+local function getBeli()
+    local success, result = pcall(function()
+        local text = player.PlayerGui
+            .HUDRoot.Root.HUD.CoreSafeArea
+            .LeftColumn.Currency.Content.Beli.Text
+
+        return tonumber((text:gsub(",", "")))
+    end)
+
+    if success then
+        return result
+    end
+
+    return nil
+end
+
+while task.wait(1) do
+    local beli = getBeli()
+
+    if beli then
+        print("[BeliKick] Current:", beli)
+
+        if beli >= belikick then
+            print("[BeliKick] Target reached! Kicking...")
+            player:Kick("Beli target reached: " .. belikick)
+            break
+        end
+    end
+end
